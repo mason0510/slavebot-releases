@@ -1,0 +1,44 @@
+# Proves which OIDC subject mason0510/slavebot-releases issues from the release environment.
+# It does not sign a product, does not publish a release, and does not print the token.
+name: Windows signing trust
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  subject:
+    name: Record our OIDC subject
+    runs-on: windows-2025
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Record OIDC subject without printing the token
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $req = Invoke-RestMethod -Headers @{ Authorization = "bearer $($env:ACTIONS_ID_TOKEN_REQUEST_TOKEN)" } -Uri "$($env:ACTIONS_ID_TOKEN_REQUEST_URL)&audience=api://AzureADTokenExchange"
+          $part = $req.value.Split(".")[1]
+          $pad = "=" * ((4 - ($part.Length % 4)) % 4)
+          $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($part.Replace("-","+").Replace("_","/") + $pad))
+          $claims = $json | ConvertFrom-Json
+          Write-Output "OIDC_REPOSITORY=$($claims.repository)"
+          Write-Output "OIDC_REF=$($claims.ref)"
+          Write-Output "OIDC_ENVIRONMENT=$($claims.environment)"
+          Write-Output "OIDC_SUBJECT=$($claims.sub)"
+          Write-Output "OIDC_AUDIENCE=$($claims.aud)"
+          if ($claims.repository -ne "mason0510/slavebot-releases") { Write-Error "Unexpected repository $($claims.repository)"; exit 1 }
+          if ($claims.sub -notmatch "mason0510/slavebot-releases") { Write-Error "Subject does not name our repository"; exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_ID) -or [string]::IsNullOrWhiteSpace($env:AZURE_TENANT_ID) -or [string]::IsNullOrWhiteSpace($env:AZURE_SUBSCRIPTION_ID)) {
+            Write-Output "AZURE_IDENTITY=missing"
+            exit 2
+          }
+          Write-Output "AZURE_IDENTITY=present"
