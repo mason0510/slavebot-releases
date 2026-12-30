@@ -36,7 +36,9 @@ jobs:
           Write-Output "OIDC_SUBJECT=$($claims.sub)"
           Write-Output "OIDC_AUDIENCE=$($claims.aud)"
           if ($claims.repository -ne "mason0510/slavebot-releases") { Write-Error "Unexpected repository $($claims.repository)"; exit 1 }
-          if ($claims.sub -notmatch "mason0510/slavebot-releases") { Write-Error "Subject does not name our repository"; exit 1 }
+          $expected = "repo:mason0510@" + $env:GITHUB_REPOSITORY_OWNER_ID + "/slavebot-releases@" + $env:GITHUB_REPOSITORY_ID + ":environment:release"
+          if ($claims.sub -ne $expected) { Write-Error "Unexpected subject"; exit 1 }
+          Write-Output "OIDC_SUBJECT_MATCH=yes"
           if ([string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_ID) -or [string]::IsNullOrWhiteSpace($env:AZURE_TENANT_ID) -or [string]::IsNullOrWhiteSpace($env:AZURE_SUBSCRIPTION_ID)) {
             Write-Output "AZURE_IDENTITY=missing"
             exit 2
